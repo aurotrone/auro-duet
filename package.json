@@ -1,0 +1,12 @@
+{
+  "name": "auroduet",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "The open-source proactive agent, built on AuroBot. The platform lives in aurobot/.",
+  "scripts": {
+    "postinstall": "bun install --cwd aurobot",
+    "start": "bash scripts/start.sh",
+    "stop": "bash scripts/stop.sh"
+  }
+}

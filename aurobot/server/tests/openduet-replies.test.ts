@@ -1,0 +1,79 @@
+import { describe, expect, test } from "bun:test";
+import type { Database } from "../src/db/client";
+import {
+  MAX_REPLY_LENGTH,
+  REPLIES_TOOL,
+  replyTools,
+} from "../src/auroduet/replies";
+import { createAuroDuetTools } from "../src/auroduet/wiring";
+
+const INITIATOR = { kind: "person" } as const;
+
+function tool() {
+  const [only] = replyTools({ initiator: INITIATOR });
+  if (!only) throw new Error("no tool");
+  return only;
+}
+
+describe("the suggest_replies tool", () => {
+  test("is held under the auroduet ref, beside the brief, by every Bot", () => {
+    expect(tool().name).toBe(REPLIES_TOOL);
+    expect(tool().ref).toBe("auroduet/suggest_replies");
+    expect(tool().initiator).toEqual(INITIATOR);
+
+    // Nothing is called while the tools are assembled, so nothing here needs to answer.
+    const held = createAuroDuetTools({
+      database: {} as Database,
+      callTool: async () => ({ text: "", isError: true }),
+      complete: async () => "",
+      model: "test",
+      directChannel: async () => ({ id: "", threadId: "" }),
+    })("dev-local-user", "auroduet", INITIATOR);
+    expect(held.map((granted) => granted.ref)).toEqual([
+      "auroduet/morning_brief",
+      "auroduet/suggest_replies",
+      "auroduet/add_tasks",
+      "auroduet/offer_task",
+      "auroduet/read_page",
+      "auroduet/make_page",
+    ]);
+  });
+
+  test("acknowledges two or three short replies, and tells the Bot what is left to say", async () => {
+    for (const replies of [
+      ["Yes", "No"],
+      ["Yes", "No", "Not now"],
+      ["Ana's ship date", "The studio visit", "Glaze order"],
+    ]) {
+      const answer = await tool().execute({ replies });
+      expect(answer).not.toStartWith("Refused.");
+      expect(answer).toContain("The buttons are on screen");
+    }
+  });
+
+  test("refuses too few, too many, blank, long or repeated replies, and says what it takes", async () => {
+    const long = "x".repeat(MAX_REPLY_LENGTH + 1);
+    for (const args of [
+      { replies: ["Yes"] },
+      { replies: ["One", "Two", "Three", "Four"] },
+      { replies: ["Yes", "   "] },
+      { replies: ["Yes", long] },
+      { replies: ["Yes", "yes"] },
+      { replies: "Yes, No" },
+      { replies: ["Yes", "No"], extra: true },
+      {},
+      undefined,
+    ]) {
+      expect(await tool().execute(args)).toBe(
+        "Refused. suggest_replies takes two or three different replies, each at most 24 characters.",
+      );
+    }
+  });
+
+  test("counts a reply's length without the spaces around it", async () => {
+    const padded = `  ${"x".repeat(MAX_REPLY_LENGTH)}  `;
+    expect(await tool().execute({ replies: ["Yes", padded] })).not.toStartWith(
+      "Refused.",
+    );
+  });
+});
